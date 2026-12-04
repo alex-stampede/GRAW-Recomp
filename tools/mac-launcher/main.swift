@@ -16,9 +16,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     let status = NSTextField(wrappingLabelWithString: "")
     let play = NSButton(title: "Play Game", target: nil, action: nil)
-    let update = NSButton(title: "Instalar actualización local…", target: nil, action: nil)
     var game: Process?
     var updating = false
+    private var pendingUpdate: UpdateManifest?
     var importing = false
     let choose = NSButton(title: "Seleccionar ISO o carpeta…", target: nil, action: nil)
     let importProgress = NSProgressIndicator()
@@ -34,7 +34,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     var build: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "GRAW Recomp"
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedRed: 0.035, green: 0.09, blue: 0.11, alpha: 1)
@@ -78,10 +78,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         play.bezelColor = NSColor(calibratedRed: 0.10, green: 0.58, blue: 0.60, alpha: 1)
         choose.target = self
         choose.action = #selector(selectMedia)
-        update.target = self
-        update.action = #selector(installUpdate)
-        update.title = "Buscar actualizaciones…"
-        for button in [choose, play, update] { button.controlSize = .large }
+        for button in [choose, play] { button.controlSize = .large }
         play.widthAnchor.constraint(equalToConstant: 145).isActive = true
 
         status.textColor = .labelColor
@@ -91,7 +88,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         importProgress.isIndeterminate = false
         importProgress.style = .bar
         importProgress.controlSize = .small
-        let actions = NSStackView(views: [choose, play, update])
+        let actions = NSStackView(views: [choose, play])
         actions.orientation = .horizontal
         actions.spacing = 12
 
@@ -151,6 +148,11 @@ final class Launcher: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        Task {
+            guard let candidate = try? await Updates.latest(), candidate.build > build else { return }
+            pendingUpdate = candidate
+            presentPendingUpdate()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -182,7 +184,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         status.stringValue = "100 % · Listo para jugar · " + disc.lastPathComponent
     }
 
-    @objc func selectMedia() {
+    @MainActor @objc func selectMedia() {
         guard !importing, !updating, game == nil else { return }
         let panel = NSOpenPanel()
         panel.title = "Selecciona tu ISO de GRAW o la carpeta extraída"
@@ -191,11 +193,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "iso") ?? .diskImage]
-        guard panel.runModal() == .OK, let source = panel.url else { return }
+        guard panel.runModal() == .OK, let source = panel.url else {
+            presentPendingUpdate()
+            return
+        }
         importing = true
         play.isEnabled = false
         choose.isEnabled = false
-        update.isEnabled = false
         importProgress.doubleValue = 0
         status.stringValue = "Comprobando la edición USA/Europa…"
         DispatchQueue.global(qos: .userInitiated).async {
@@ -214,7 +218,6 @@ final class Launcher: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 self.importing = false
                 self.choose.isEnabled = true
-                self.update.isEnabled = true
                 switch result {
                 case .success(let prepared):
                     self.disc = prepared
@@ -223,59 +226,52 @@ final class Launcher: NSObject, NSApplicationDelegate {
                     self.refreshMediaStatus()
                     self.show("No se pudo preparar el disco", detail: error.localizedDescription)
                 }
+                self.presentPendingUpdate()
             }
         }
     }
 
-    @MainActor @objc func launchGame() { checkForUpdate(launchAfterCheck: true) }
+    @MainActor private func presentPendingUpdate() {
+        guard let candidate = pendingUpdate, !importing, !updating, game == nil,
+              NSApp.modalWindow == nil else { return }
+        pendingUpdate = nil
 
-    @MainActor @objc func installUpdate() { checkForUpdate(launchAfterCheck: false) }
+        let alert = NSAlert()
+        alert.messageText = "GRAW Recomp \(candidate.version) disponible"
+        alert.informativeText = candidate.notes
+        alert.addButton(withTitle: "Descargar e instalar")
+        alert.addButton(withTitle: "Ahora no")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
 
-    @MainActor private func checkForUpdate(launchAfterCheck: Bool) {
-        guard !importing, !updating, game == nil else { return }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let current = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+        guard current.compare(candidate.minimumSystem, options: .numeric) != .orderedAscending else {
+            show("Esta versión requiere macOS \(candidate.minimumSystem)", detail: "")
+            return
+        }
+
         updating = true
         choose.isEnabled = false
         play.isEnabled = false
-        update.isEnabled = false
-        status.stringValue = "Buscando actualizaciones en GitHub…"
+        status.stringValue = "Descargando y verificando la actualización…"
         Task {
-            var launch = launchAfterCheck
             defer {
                 updating = false
                 choose.isEnabled = true
-                update.isEnabled = true
                 refreshMediaStatus()
-                if launch { startGame() }
             }
             do {
-                guard let candidate = try await Updates.latest(), candidate.build > build else {
-                    if !launchAfterCheck { show("GRAW Recomp está al día", detail: "No hay una versión más reciente.") }
-                    return
-                }
-                let alert = NSAlert()
-                alert.messageText = "GRAW Recomp \(candidate.version) disponible"
-                alert.informativeText = candidate.notes
-                alert.addButton(withTitle: "Descargar e instalar")
-                alert.addButton(withTitle: "Ahora no")
-                guard alert.runModal() == .alertFirstButtonReturn else { return }
-                launch = false
-                let os = ProcessInfo.processInfo.operatingSystemVersion
-                let current = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-                guard current.compare(candidate.minimumSystem, options: .numeric) != .orderedAscending else {
-                    throw Updates.Failure("Esta versión requiere macOS \(candidate.minimumSystem).")
-                }
-                status.stringValue = "Descargando y verificando la actualización…"
                 let app = try await Updates.stage(candidate)
                 if !applyUpdate(app, expectedBuild: candidate.build) {
                     try? fm.removeItem(at: app.deletingLastPathComponent())
                 }
             } catch {
-                if !launch { show("No se pudo actualizar", detail: error.localizedDescription) }
+                show("No se pudo actualizar", detail: error.localizedDescription)
             }
         }
     }
 
-    private func startGame() {
+    @MainActor @objc func launchGame() {
         guard !importing, !updating, let disc, game == nil,
               let executable = Bundle.main.url(forResource: "launch-graw", withExtension: nil) else { return }
         let process = Process()

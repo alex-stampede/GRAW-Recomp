@@ -6,16 +6,17 @@ The dependencies used for the first release come from XeniOS revision
 [`9b38208320963314340fc547f8b766185f9adad5`](https://github.com/xenios-jp/XeniOS/tree/9b38208320963314340fc547f8b766185f9adad5).
 
 Use a new semantic version and a strictly higher numeric build. The first public release is
-0.1.9, build 10. Package the app in a staging directory. A dash omits the background or icon
-so a public build can ship without artwork taken from the game.
+0.1.9, build 10. Package the app in a staging directory using the approved launcher artwork.
+Supply all three branding resources to avoid a blank hero or the generic macOS icon.
 
 ```bash
-version=0.1.9
-build=10
+version=0.1.10
+build=11
 tag="v$version"
 zip=GRAW-Recomp-macOS-arm64.zip
 stage="$(mktemp -d)"
-tools/mac-launcher/package.sh "$stage/GRAW Recomp.app" - - "$version" "$build"
+art=/path/to/launcher-artwork
+tools/mac-launcher/package.sh "$stage/GRAW Recomp.app" "$art/LauncherBackground.webp" "$art/GRAW.icns" "$version" "$build" "$art/LauncherTitle.png"
 ditto -c -k --keepParent "$stage/GRAW Recomp.app" "$stage/$zip"
 unzip -tq "$stage/$zip"
 codesign --verify --deep --strict "$stage/GRAW Recomp.app"

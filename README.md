@@ -7,9 +7,9 @@
 <p align="center"><strong>The Xbox 360 edition of Ghost Recon Advanced Warfighter, recompiled for Apple Silicon with a native Metal renderer.</strong><br>Bring your own disc. Play the single-player campaign and keep your saves when updating.</p>
 <p align="center"><a href="https://github.com/alex-stampede/GRAW-Recomp/releases/latest"><strong>Download for Mac</strong></a> · <a href="#getting-started">Getting started</a> · <a href="#keyboard-controls">Keyboard controls</a> · <a href="#known-issues">Known issues</a> · <a href="#build-from-source">Build from source</a></p>
 
-## Native Metal · 0.1.9
+## Native Metal · 0.1.10
 
-The first public macOS release includes the title screen, menus, and single-player campaign. It uses static PowerPC recompilation with ReXGlue and translates Xbox 360 GPU shaders to Metal. The launcher verifies your disc locally, shows preparation progress, and closes when you select **Play Game**.
+The macOS release includes the title screen, menus, and single-player campaign. It uses static PowerPC recompilation with ReXGlue and translates Xbox 360 GPU shaders to Metal. The launcher verifies your disc locally, shows preparation progress, and closes when you select **Play Game**.
 
 On an **M4 Pro**, testing covered the main menu, the transition into the campaign, the Cross-Com video feed, the tactical map, and reloading a Training checkpoint. The title screen, main menu, and campaign loading screen were also checked in Spanish. [Test details](docs/MACOS_METAL.md#m4-pro-smoke-test)
 
@@ -32,9 +32,9 @@ On an **M4 Pro**, testing covered the main menu, the transition into the campaig
 
 ## Updates
 
-The launcher checks GitHub before starting the game. You can also select **Buscar actualizaciones…** to check manually. It verifies the signed release manifest and the downloaded ZIP before replacing the app. The launcher keeps your imported disc, saves, settings, and shader cache in Application Support.
+The launcher checks GitHub automatically when it opens and offers to install a newer version when available. It verifies the signed release manifest and the downloaded ZIP before replacing the app. The launcher keeps your imported disc, saves, settings, and shader cache in Application Support.
 
-If you installed a local build through 0.1.8, download 0.1.9 once to join the GitHub update channel. [Latest release](https://github.com/alex-stampede/GRAW-Recomp/releases/latest)
+If you installed a local build through 0.1.8, download the latest release once to join the GitHub update channel. [Latest release](https://github.com/alex-stampede/GRAW-Recomp/releases/latest)
 
 ## PC settings
 
