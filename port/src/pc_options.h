@@ -14,6 +14,8 @@
 #include <rex/ui/imgui_dialog.h>
 #include <toml++/toml.hpp>
 
+#include "pc_options_text.h"
+
 namespace graw::ui {
 
 extern std::atomic<bool> press_start_visible;
@@ -23,7 +25,13 @@ class PcOptions final : public rex::ui::ImGuiDialog {
   PcOptions(rex::ui::ImGuiDrawer* drawer, std::filesystem::path config_path,
             std::function<bool()> restart, bool show_button)
       : ImGuiDialog(drawer), config_path_(std::move(config_path)),
-        restart_(std::move(restart)), show_button_(show_button) {}
+        restart_(std::move(restart)), show_button_(show_button) {
+    const auto language = rex::cvar::GetFlagByName("user_language");
+    for (int i = 0; i < int(pc_text::kLocales.size()); ++i) {
+      if (language == std::to_string(pc_text::kLocales[i].id)) saved_language_ = i;
+    }
+    language_ = saved_language_;
+  }
 
   void Toggle() {
     if (open_) {
@@ -34,18 +42,14 @@ class PcOptions final : public rex::ui::ImGuiDialog {
     for (int i = 0; i < int(kSizes.size()); ++i) {
       if (width == std::to_string(kSizes[i][0])) size_ = i;
     }
-    const auto language = rex::cvar::GetFlagByName("user_language");
-    for (int i = 0; i < int(kLanguageIds.size()); ++i) {
-      if (language == std::to_string(kLanguageIds[i])) language_ = i;
-    }
     if (saved_size_ >= 0) size_ = saved_size_;
-    if (saved_language_ >= 0) language_ = saved_language_;
+    language_ = saved_language_;
     fullscreen_ = rex::cvar::Query<bool>("fullscreen");
     mouse_ = rex::cvar::Query<bool>("mnk_mouse");
     for (size_t i = 0; i < kBindings.size(); ++i) {
       bindings_[i] = rex::cvar::GetFlagByName(kBindings[i].flag);
     }
-    message_.clear();
+    message_ = Label::kCount;
     open_ = true;
   }
 
@@ -90,7 +94,7 @@ class PcOptions final : public rex::ui::ImGuiDialog {
                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
       ImGui::PushStyleColor(ImGuiCol_Text, orange);
-      if (ImGui::Button("AJUSTES PC   [F10]")) Toggle();
+      if (ImGui::Button((std::string(pc_text::Get(saved_language_, Label::kShortcut)) + "###shortcut").c_str())) Toggle();
       ImGui::PopStyleColor();
       ImGui::End();
     }
@@ -100,58 +104,70 @@ class PcOptions final : public rex::ui::ImGuiDialog {
   }
 
  private:
-  struct Binding { const char* label; const char* flag; const char* grfs; };
+  using Label = pc_text::Label;
+
+  struct Binding { Label label; const char* flag; const char* grfs; };
   static constexpr std::array<std::array<int, 2>, 4> kSizes{{
       {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}}};
   static constexpr const char* kSizeNames[] = {"720p", "1080p", "1440p", "2160p"};
-  static constexpr const char* kLanguages[] = {"English", "Deutsch", "Français", "Español", "Italiano"};
-  static constexpr std::array kLanguageIds{1, 3, 4, 5, 6};
   static constexpr std::array kBindings{
-      Binding{"A / Confirmar", "keybind_a", "Semicolon,Space"},
-      Binding{"B / Volver", "keybind_b", "Quote,Backspace"},
-      Binding{"X", "keybind_x", "L"}, Binding{"Y", "keybind_y", "P"},
-      Binding{"LT", "keybind_left_trigger", "Q,I"}, Binding{"RT", "keybind_right_trigger", "E,O"},
-      Binding{"LB", "keybind_left_shoulder", "1"}, Binding{"RB", "keybind_right_shoulder", "3"},
-      Binding{"Start", "keybind_start", "X,Return"}, Binding{"Back", "keybind_back", "Z,Tab"},
-      Binding{"LS arriba", "keybind_lstick_up", "W"}, Binding{"LS abajo", "keybind_lstick_down", "S"},
-      Binding{"LS izquierda", "keybind_lstick_left", "A"}, Binding{"LS derecha", "keybind_lstick_right", "D"},
-      Binding{"Clic LS", "keybind_lstick_press", "F"},
-      Binding{"RS arriba", "keybind_rstick_up", "Up"}, Binding{"RS abajo", "keybind_rstick_down", "Down"},
-      Binding{"RS izquierda", "keybind_rstick_left", "Left"}, Binding{"RS derecha", "keybind_rstick_right", "Right"},
-      Binding{"Clic RS", "keybind_rstick_press", "K"},
-      Binding{"Cruceta arriba", "keybind_dpad_up", "Shift+Up"},
-      Binding{"Cruceta abajo", "keybind_dpad_down", "Shift+Down"},
-      Binding{"Cruceta izquierda", "keybind_dpad_left", "Shift+Left"},
-      Binding{"Cruceta derecha", "keybind_dpad_right", "Shift+Right"}};
+      Binding{Label::kConfirm, "keybind_a", "Semicolon,Space"},
+      Binding{Label::kBack, "keybind_b", "Quote,Backspace"},
+      Binding{Label::kX, "keybind_x", "L"}, Binding{Label::kY, "keybind_y", "P"},
+      Binding{Label::kLT, "keybind_left_trigger", "Q,I"}, Binding{Label::kRT, "keybind_right_trigger", "E,O"},
+      Binding{Label::kLB, "keybind_left_shoulder", "1"}, Binding{Label::kRB, "keybind_right_shoulder", "3"},
+      Binding{Label::kStart, "keybind_start", "X,Return"}, Binding{Label::kSelect, "keybind_back", "Z,Tab"},
+      Binding{Label::kLeftUp, "keybind_lstick_up", "W"}, Binding{Label::kLeftDown, "keybind_lstick_down", "S"},
+      Binding{Label::kLeftLeft, "keybind_lstick_left", "A"}, Binding{Label::kLeftRight, "keybind_lstick_right", "D"},
+      Binding{Label::kLeftPress, "keybind_lstick_press", "F"},
+      Binding{Label::kRightUp, "keybind_rstick_up", "Up"}, Binding{Label::kRightDown, "keybind_rstick_down", "Down"},
+      Binding{Label::kRightLeft, "keybind_rstick_left", "Left"}, Binding{Label::kRightRight, "keybind_rstick_right", "Right"},
+      Binding{Label::kRightPress, "keybind_rstick_press", "K"},
+      Binding{Label::kDpadUp, "keybind_dpad_up", "Shift+Up"},
+      Binding{Label::kDpadDown, "keybind_dpad_down", "Shift+Down"},
+      Binding{Label::kDpadLeft, "keybind_dpad_left", "Shift+Left"},
+      Binding{Label::kDpadRight, "keybind_dpad_right", "Shift+Right"}};
+
+  const char* Text(Label label) const { return pc_text::Get(language_, label); }
+
+  std::string Widget(Label label, const char* id) const {
+    return std::string(Text(label)) + "###" + id;
+  }
 
   void DrawSettings(const ImGuiViewport& viewport) {
     ImGui::SetNextWindowPos(viewport.GetCenter(), ImGuiCond_Always, ImVec2(.5f, .5f));
-    ImGui::SetNextWindowSize(ImVec2(viewport.Size.x * .57f, viewport.Size.y * .68f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(viewport.Size.x * .74f, viewport.Size.y * .68f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(.98f);
-    if (ImGui::Begin("AJUSTES PC###graw-pc-settings", &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+    if (ImGui::Begin(Widget(Label::kTitle, "graw-pc-settings").c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
       if (ImGui::BeginTabBar("##graw-settings-tabs")) {
-        if (ImGui::BeginTabItem("Pantalla e idioma")) {
-          ImGui::Checkbox("Pantalla completa", &fullscreen_);
-          ImGui::Combo("Resolución", &size_, kSizeNames, IM_ARRAYSIZE(kSizeNames));
-          ImGui::Combo("Idioma del juego", &language_, kLanguages, IM_ARRAYSIZE(kLanguages));
+        if (ImGui::BeginTabItem(Widget(Label::kDisplay, "display").c_str())) {
+          ImGui::Checkbox(Widget(Label::kFullscreen, "fullscreen").c_str(), &fullscreen_);
+          ImGui::Combo(Widget(Label::kResolution, "resolution").c_str(), &size_, kSizeNames, IM_ARRAYSIZE(kSizeNames));
+          if (ImGui::BeginCombo(Widget(Label::kLanguage, "language").c_str(),
+                                pc_text::kLocales[language_].name)) {
+            for (int i = 0; i < int(pc_text::kLocales.size()); ++i) {
+              if (ImGui::Selectable(pc_text::kLocales[i].name, language_ == i)) language_ = i;
+            }
+            ImGui::EndCombo();
+          }
           ImGui::Spacing();
-          ImGui::TextWrapped("La resolución del juego y el idioma se aplican al reiniciar.");
+          ImGui::TextWrapped("%s", Text(Label::kRestartHint));
           ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Controles")) {
-          ImGui::Checkbox("Ratón como stick derecho", &mouse_);
+        if (ImGui::BeginTabItem(Widget(Label::kControls, "controls").c_str())) {
+          ImGui::Checkbox(Widget(Label::kMouse, "mouse").c_str(), &mouse_);
           ImGui::SameLine();
-          if (ImGui::Button("Restaurar layout GRFS")) {
+          if (ImGui::Button(Widget(Label::kPreset, "preset").c_str())) {
             mouse_ = false;
             for (size_t i = 0; i < kBindings.size(); ++i) bindings_[i] = kBindings[i].grfs;
           }
-          ImGui::TextWrapped("Separa las teclas alternativas con comas.");
+          ImGui::TextWrapped("%s", Text(Label::kKeyHint));
           ImGui::BeginChild("##graw-controls", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 3));
           for (size_t i = 0; i < kBindings.size(); ++i) {
             std::array<char, 128> buffer{};
             bindings_[i].copy(buffer.data(), buffer.size() - 1);
-            if (ImGui::InputText(kBindings[i].label, buffer.data(), buffer.size())) bindings_[i] = buffer.data();
+            if (ImGui::InputText(Widget(kBindings[i].label, kBindings[i].flag).c_str(), buffer.data(), buffer.size())) bindings_[i] = buffer.data();
           }
           ImGui::EndChild();
           ImGui::EndTabItem();
@@ -159,14 +175,14 @@ class PcOptions final : public rex::ui::ImGuiDialog {
         ImGui::EndTabBar();
       }
       ImGui::Spacing();
-      if (ImGui::Button("Guardar ajustes") && Save()) message_ = "Ajustes guardados.";
+      if (ImGui::Button(Widget(Label::kSave, "save").c_str()) && Save()) message_ = Label::kSaved;
       ImGui::SameLine();
-      if (ImGui::Button("Guardar y reiniciar") && Save() && !restart_()) {
-        message_ = "Ajustes guardados. No se pudo reiniciar.";
+      if (ImGui::Button(Widget(Label::kRestart, "restart").c_str()) && Save() && !restart_()) {
+        message_ = Label::kRestartFailed;
       }
       ImGui::SameLine();
-      if (ImGui::Button("Cerrar")) open_ = false;
-      if (!message_.empty()) ImGui::TextWrapped("%s", message_.c_str());
+      if (ImGui::Button(Widget(Label::kClose, "close").c_str())) open_ = false;
+      if (message_ != Label::kCount) ImGui::TextWrapped("%s", Text(message_));
     }
     ImGui::End();
   }
@@ -176,7 +192,7 @@ class PcOptions final : public rex::ui::ImGuiDialog {
     toml::table config{
         {"fullscreen", fullscreen_}, {"window_width", width}, {"window_height", height},
         {"video_mode_width", width}, {"video_mode_height", height},
-        {"user_language", kLanguageIds[language_]}, {"mnk_mouse", mouse_}};
+        {"user_language", pc_text::kLocales[language_].id}, {"mnk_mouse", mouse_}};
     for (size_t i = 0; i < kBindings.size(); ++i) config.insert(kBindings[i].flag, bindings_[i]);
     std::error_code error;
     std::filesystem::create_directories(config_path_.parent_path(), error);
@@ -187,7 +203,7 @@ class PcOptions final : public rex::ui::ImGuiDialog {
     output.close();
     if (output) std::filesystem::rename(temporary, config_path_, error);
     if (!output || error) {
-      message_ = "No se pudieron guardar los ajustes.";
+      message_ = Label::kSaveFailed;
       return false;
     }
     saved_size_ = size_;
@@ -211,8 +227,8 @@ class PcOptions final : public rex::ui::ImGuiDialog {
   int size_ = 0;
   int language_ = 0;
   int saved_size_ = -1;
-  int saved_language_ = -1;
+  int saved_language_ = 0;
   std::array<std::string, kBindings.size()> bindings_{};
-  std::string message_;
+  Label message_ = Label::kCount;
 };
 }  // namespace graw::ui

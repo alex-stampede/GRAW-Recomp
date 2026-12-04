@@ -7,7 +7,7 @@
 <p align="center"><strong>The Xbox 360 edition of Ghost Recon Advanced Warfighter, recompiled for Apple Silicon with a native Metal renderer.</strong><br>Bring your own disc. Play the single-player campaign and keep your saves when updating.</p>
 <p align="center"><a href="https://github.com/alex-stampede/GRAW-Recomp/releases/latest"><strong>Download for Mac</strong></a> · <a href="#getting-started">Getting started</a> · <a href="#keyboard-controls">Keyboard controls</a> · <a href="#known-issues">Known issues</a> · <a href="#build-from-source">Build from source</a></p>
 
-## Native Metal · 0.1.10
+## Native Metal · 0.1.11
 
 The macOS release includes the title screen, menus, and single-player campaign. It uses static PowerPC recompilation with ReXGlue and translates Xbox 360 GPU shaders to Metal. The launcher verifies your disc locally, shows preparation progress, and closes when you select **Play Game**.
 
@@ -38,7 +38,7 @@ If you installed a local build through 0.1.8, download the latest release once t
 
 ## PC settings
 
-Open **Ajustes PC** on the title screen or press **F10** (**Fn + F10** on some keyboards). The panel controls fullscreen or windowed mode, resolution, game language, and keyboard bindings. Use **Guardar y reiniciar** to apply a new language or game resolution. **Restaurar layout GRFS** restores the keyboard preset.
+Open **Ajustes PC** on the title screen or press **F10** (**Fn + F10** on some keyboards). The panel controls fullscreen or windowed mode, resolution, game language, and keyboard bindings. The panel switches immediately to your selected language (English, German, French, Spanish, or Italian). Use **Save and restart** in the panel to apply the language or resolution to the game itself. **Restaurar layout GRFS** restores the keyboard preset.
 
 ## Keyboard controls
 
