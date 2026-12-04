@@ -14,17 +14,17 @@
 // pgo/<project>/default.profdata, which the next build uses.
 #if defined(GRAW_PGO_GENERATE)
 
+#include "graw_process.h"
+
 #include <chrono>
 #include <exception>
 #include <filesystem>
-#include <iterator>
 #include <string>
 #include <system_error>
 #include <thread>
 
 #if defined(_WIN32)
 #include <process.h>
-#include <windows.h>
 #else
 #include <unistd.h>
 #endif
@@ -34,24 +34,10 @@ extern "C" void __llvm_profile_set_filename(const char* name);
 
 namespace {
 
-// The folder of the running executable (empty if unknown).
-std::filesystem::path ExecutableDir() {
-#if defined(_WIN32)
-  wchar_t name[32768];
-  const DWORD n = GetModuleFileNameW(nullptr, name, DWORD(std::size(name)));
-  if (n == 0 || n >= std::size(name)) return {};
-  return std::filesystem::path(name).parent_path();
-#else
-  std::error_code ec;
-  const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-  return ec ? std::filesystem::path() : exe.parent_path();
-#endif
-}
-
 struct ProfileWriter {
   ProfileWriter() {
     std::error_code ec;
-    const std::filesystem::path exe_dir = ExecutableDir();
+    const std::filesystem::path exe_dir = graw::process::OwnExecutable().parent_path();
     const std::filesystem::path dir = exe_dir.empty() ? std::filesystem::path("pgo-raw")
                                                       : exe_dir / "pgo-raw";
     std::filesystem::create_directories(dir, ec);

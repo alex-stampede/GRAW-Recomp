@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+
+fail() {
+    /usr/bin/osascript -e 'on run argv' \
+        -e 'display alert "GRAW Metal RC1" message (item 1 of argv) as critical' \
+        -e 'end run' "$1"
+    exit 1
+}
+
+resources="$(cd "$(dirname "$0")" && pwd -P)"
+disc="${1:?Selecciona primero una ISO o carpeta en el launcher}"
+menu="$resources/GRAW Game.app/Contents/MacOS/graw"
+campaign="$resources/GRAW Campaign.app/Contents/MacOS/grawyeti"
+for binary in "$menu" "$campaign"; do
+    [[ -x "$binary" && -r "${binary%/*}/librexgpu-metal.dylib" &&
+       -r "${binary%/*}/librexruntime.dylib" ]] ||
+        fail "Falta el ejecutable o su runtime Metal: $binary"
+done
+for asset in default.xex Yeti_Final_Xenon.exe Yeti.big; do
+    [[ -r "$disc/$asset" ]] || fail "Falta el archivo del disco extraído: $disc/$asset"
+done
+
+state="$HOME/Library/Application Support/GRAW Recomp/Metal RC1"
+mkdir -p "$state"/{profile,cache,logs} || fail "No se pudo crear el perfil local: $state"
+run="$(mktemp -d "$state/logs/run-XXXXXXXX")" || fail "No se pudo abrir un registro en $state/logs"
+cd "$state"
+export SDL_VIDEO_MAC_FULLSCREEN_SPACES=1
+exec "$menu" --gpu_plugin metal --no-fullscreen_exclusive --mnk_mode \
+    --graw_campaign_exe "$campaign" --game_data_root "$disc" \
+    --user_data_root "$state/profile" --cache_root "$state/cache" \
+    --log_file "$run/graw.log" --log_flush_interval 1 >>"$run/console.log" 2>&1

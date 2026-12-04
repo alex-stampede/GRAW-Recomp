@@ -30,6 +30,11 @@ void GrawRaiseTimerResolution();  // frame_timing.cpp
 #include "graw_process.h"
 #include "ui_pad.h"
 #include "ui_style.h"
+#if defined(__APPLE__)
+#include <chrono>
+#include <rex/ui/keybinds.h>
+#include "pc_options.h"
+#endif
 
 #if defined(GRAW_NX)
 // port-yeti-nx (fear-nx's patched SDK): fear-nx's native renderer and the statically linked
@@ -95,6 +100,10 @@ class GrawApp : public rex::ReXApp {
       paths.user_data_root = own_dir / "user";
       paths.cache_root = own_dir / "user" / "cache";
     }
+#if defined(__APPLE__)
+    options_path_ = paths.user_data_root / "pc-options.toml";
+    if (std::filesystem::exists(options_path_, error)) rex::cvar::LoadConfig(options_path_);
+#endif
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
@@ -107,7 +116,13 @@ class GrawApp : public rex::ReXApp {
     // Without a GPU plugin the runtime ignores every Vd* call and the game never draws
     // (F.E.A.R. lesson). "xenos" is the SDK's Xenos -> D3D12/Vulkan translator; a
     // --gpu_plugin on the command line still takes precedence.
-    if (config.gpu_plugin.empty()) config.gpu_plugin = "xenos";
+    if (config.gpu_plugin.empty()) {
+#if defined(__APPLE__)
+      config.gpu_plugin = "metal";
+#else
+      config.gpu_plugin = "xenos";
+#endif
+    }
 
     // Shared controllers, and the scripted controller for unattended tests (autopilot.h).
     if (config.input_factory) {
@@ -175,8 +190,21 @@ class GrawApp : public rex::ReXApp {
   // OnShutdown, before the runtime destroys its ImGui drawer.
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     pad_bridge_ = graw::ui::CreatePadBridge(drawer);
+#if defined(__APPLE__)
+    pc_options_ = std::make_unique<graw::ui::PcOptions>(
+        drawer, options_path_, [this] { return RestartWithSettings(); }, !*GRAW_MODE_TITLE);
+    rex::ui::RegisterBind("bind_graw_pc_options", "F10", "Abrir Ajustes PC", [this] {
+      if (pc_options_) pc_options_->Toggle();
+    });
+#endif
   }
-  void OnShutdown() override { pad_bridge_.reset(); }
+  void OnShutdown() override {
+#if defined(__APPLE__)
+    rex::ui::UnregisterBind("bind_graw_pc_options");
+    pc_options_.reset();
+#endif
+    pad_bridge_.reset();
+  }
 
   // The launch data the previous program set (XamLoaderSetLaunchData), for this one to read.
   void OnPreLaunchModule() override { graw::loader::RestoreLaunchData(); }
@@ -197,5 +225,24 @@ class GrawApp : public rex::ReXApp {
   }
 
  private:
+#if defined(__APPLE__)
+  bool RestartWithSettings() {
+    auto args = graw::process::WithoutFlags(graw::process::OwnArguments(),
+                                           {"graw_launch_data", "log_file"});
+    auto log = std::filesystem::path(rex::cvar::GetFlagByName("log_file"));
+    if (!log.empty()) {
+      auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+      args.push_back("--log_file");
+      args.push_back((log.parent_path() / ("restart-" + std::to_string(stamp) + ".log")).string());
+    }
+    if (!graw::process::StartAfterThis(graw::process::OwnExecutable(), std::move(args),
+                                      std::filesystem::current_path())) return false;
+    rex::FlushLogging();
+    std::_Exit(0);
+  }
+
+  std::filesystem::path options_path_;
+  std::unique_ptr<graw::ui::PcOptions> pc_options_;
+#endif
   std::unique_ptr<rex::ui::ImGuiDialog> pad_bridge_;
 };

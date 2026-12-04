@@ -7,6 +7,23 @@ run natively on PC, Linux and the Steam Deck.
 > Unofficial. **No game data included.** Bring your own Xbox 360 disc. A release's Linux / Steam
 > Deck zip holds the built programs and no game files; on Windows you build from your own disc.
 
+## macOS · Apple Silicon
+
+[Download the macOS build](https://github.com/alex-stampede/GRAW-Recomp/releases/latest).
+Requires macOS 15 or later and your own compatible Xbox 360 disc (USA/Europe, Title ID
+`555307D5`). Unzip the app, move it to Applications, open it, choose your ISO or extracted
+disc folder, and select **Play Game**. The launcher closes when the game starts.
+
+The macOS build uses native Metal and includes the front end and campaign. **F10** opens PC
+settings. Choose **Guardar y reiniciar** to apply the selected language or resolution.
+The launcher checks for signed updates from this repository before play and from
+**Buscar actualizaciones…**. Saves, disc data and caches live outside the app.
+
+[macOS build instructions](docs/MACOS_METAL.md) · [Publishing and signing updates](tools/mac-launcher/RELEASING.md)
+
+The Windows and Linux information below is inherited from
+[Juansolo457/graw360-recomp](https://github.com/Juansolo457/graw360-recomp).
+
 ## What it is
 
 A **static recompilation**: the game's PowerPC code is translated to x86-64 C++ ahead of time with

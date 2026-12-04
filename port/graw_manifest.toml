@@ -343,3 +343,21 @@ registers = []
 name = "GrawFrameMark"
 address = 0x82226074
 registers = []
+
+# The front-end splash (P_Splash) is pushed and popped by sub_82170D48.
+[[entrypoint.midasm_hook]]
+name = "GrawPressStartShown"
+address = 0x82170DA4
+registers = []
+
+[[entrypoint.midasm_hook]]
+name = "GrawPressStartHidden"
+address = 0x82170DC0
+registers = []
+
+# The idle attract movie draws over the splash without popping it.
+# Its exit path pushes the splash again through sub_82170D48.
+[[entrypoint.midasm_hook]]
+name = "GrawPressStartHidden"
+address = 0x82172A84
+registers = []

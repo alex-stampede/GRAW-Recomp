@@ -28,7 +28,13 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 
+#if defined(__APPLE__)
+#include <crt_externs.h>
+#include <fcntl.h>
+#include <rex/filesystem.h>
+#else
 extern char** environ;
+#endif
 #endif
 
 REXCVAR_DEFINE_UINT32(graw_restart_wait_pid, 0, "GRAW",
@@ -88,6 +94,8 @@ std::filesystem::path OwnExecutable() {
   wchar_t path[MAX_PATH];
   const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
   return length ? std::filesystem::path(std::wstring(path, length)) : std::filesystem::path();
+#elif defined(__APPLE__)
+  return rex::filesystem::GetExecutablePath();
 #else
   std::error_code error;
   return std::filesystem::read_symlink("/proc/self/exe", error);
@@ -102,6 +110,10 @@ std::vector<std::string> OwnArguments() {
   if (!arguments) return out;
   for (int i = 1; i < count; ++i) out.push_back(Narrow(arguments[i]));
   LocalFree(arguments);
+#elif defined(__APPLE__)
+  const int count = *_NSGetArgc();
+  char** arguments = *_NSGetArgv();
+  for (int i = 1; i < count; ++i) out.emplace_back(arguments[i]);
 #else
   // NUL-separated, the program first.
   std::ifstream in("/proc/self/cmdline", std::ios::binary);
@@ -176,12 +188,38 @@ bool StartAfterThis(const std::filesystem::path& executable, std::vector<std::st
   // The new run gets none of this one's descriptors (the log, the GPU device, the window's
   // connection) beyond stdin, stdout and stderr.
   posix_spawn_file_actions_t actions;
-  posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+  int result = posix_spawn_file_actions_init(&actions);
+  if (result != 0) {
+    REXLOG_ERROR("GRAW: couldn't initialize spawn actions for {} ({})", program, result);
+    return false;
+  }
   const std::string directory = working_dir.string();
-  if (!directory.empty()) posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
   pid_t pid = 0;
-  const int result = posix_spawn(&pid, program.c_str(), &actions, nullptr, argv.data(), environ);
+#if defined(__APPLE__)
+  posix_spawnattr_t attributes;
+  result = posix_spawnattr_init(&attributes);
+  if (result == 0) {
+    result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
+    for (int fd = STDIN_FILENO; fd <= STDERR_FILENO && result == 0; ++fd) {
+      if (fcntl(fd, F_GETFD) != -1) result = posix_spawn_file_actions_addinherit_np(&actions, fd);
+    }
+    if (result == 0 && !directory.empty()) {
+      result = posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
+    }
+    if (result == 0) {
+      result = posix_spawn(&pid, program.c_str(), &actions, &attributes, argv.data(), *_NSGetEnviron());
+    }
+    posix_spawnattr_destroy(&attributes);
+  }
+#else
+  result = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+  if (result == 0 && !directory.empty()) {
+    result = posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
+  }
+  if (result == 0) {
+    result = posix_spawn(&pid, program.c_str(), &actions, nullptr, argv.data(), environ);
+  }
+#endif
   posix_spawn_file_actions_destroy(&actions);
   if (result != 0) {
     REXLOG_ERROR("GRAW: couldn't start {} ({})", program, result);

@@ -15,6 +15,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # where the PowerPC rounded twice.
 add_compile_options($<$<CXX_COMPILER_ID:Clang,AppleClang>:-ffp-contract=off>)
 
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
 include(generated/rexglue.cmake)
 
 set(GRAW_SHARED_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../port/src")
@@ -33,14 +37,16 @@ set(GRAWYETI_SOURCES
     ${GRAW_SHARED_SRC}/rtt_probe.cpp
     ${GRAW_SHARED_SRC}/blend_probe.cpp
     ${GRAW_SHARED_SRC}/resolve_probe.cpp
-    ${GRAW_SHARED_SRC}/cpu_check.cpp
     ${GRAW_SHARED_SRC}/pgo.cpp
 )
 
-# The CPU check runs before any x86-64-v3 code (src/cpu_check.cpp), so it is built for v2 and
-# without the precompiled header.
-set_source_files_properties(${GRAW_SHARED_SRC}/cpu_check.cpp PROPERTIES COMPILE_OPTIONS "-march=x86-64-v2"
-                            SKIP_PRECOMPILE_HEADERS ON)
+# The x86-64-v3 startup check uses only x86-64-v2 instructions.
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^([Aa][Mm][Dd]64|x86_64)$"
+    AND NOT CMAKE_CXX_FLAGS MATCHES "-march=armv8")
+    list(APPEND GRAWYETI_SOURCES ${GRAW_SHARED_SRC}/cpu_check.cpp)
+    set_source_files_properties(${GRAW_SHARED_SRC}/cpu_check.cpp PROPERTIES
+        COMPILE_OPTIONS "-march=x86-64-v2" SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 if(WIN32)
     add_executable(grawyeti WIN32 ${GRAWYETI_SOURCES})
@@ -48,7 +54,13 @@ else()
     add_executable(grawyeti ${GRAWYETI_SOURCES})
 endif()
 
-rexglue_setup_target(grawyeti GPU_PLUGINS xenos)
+if(APPLE)
+    include(../cmake/GrawMetal.cmake)
+    rexglue_setup_target(grawyeti)
+    graw_stage_metal(grawyeti)
+else()
+    rexglue_setup_target(grawyeti GPU_PLUGINS xenos)
+endif()
 target_include_directories(grawyeti PRIVATE "${GRAW_SHARED_SRC}")
 if(WIN32)
     target_link_libraries(grawyeti PRIVATE dbghelp shell32)
@@ -61,7 +73,7 @@ endif()
 # links (on Linux the checkout tools/build-linux.sh passes, which the SDK was built from).
 set(GRAW_REXGLUE_SDK_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rexglue-sdk-bd833a2"
     CACHE PATH "ReXGlue SDK source tree (bd833a2) for the native renderer")
-if(EXISTS "${GRAW_REXGLUE_SDK_SRC}/src/graphics/pipeline/shader/dxbc_translator.cpp")
+if(NOT APPLE AND EXISTS "${GRAW_REXGLUE_SDK_SRC}/src/graphics/pipeline/shader/dxbc_translator.cpp")
     # The tree must carry the SDK patches the native renderer compiles against (tools/setup.ps1
     # applies them): a line each one adds, so an unpatched tree stops here rather than in
     # native/'s compile or link errors.
@@ -126,6 +138,6 @@ if(EXISTS "${GRAW_REXGLUE_SDK_SRC}/src/graphics/pipeline/shader/dxbc_translator.
         target_link_libraries(grawyeti PRIVATE ${CMAKE_DL_LIBS})
     endif()
     target_compile_definitions(grawyeti PRIVATE GRAW_NATIVE_RENDERER=1)
-else()
+elseif(NOT APPLE)
     message(STATUS "grawyeti: native renderer not built (needs ${GRAW_REXGLUE_SDK_SRC})")
 endif()

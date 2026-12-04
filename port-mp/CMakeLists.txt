@@ -16,6 +16,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # where the PowerPC rounded twice.
 add_compile_options($<$<CXX_COMPILER_ID:Clang,AppleClang>:-ffp-contract=off>)
 
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
 include(generated/rexglue.cmake)
 
 set(GRAW_SHARED_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../port/src")
@@ -30,14 +34,16 @@ set(GRAWMP_SOURCES
     ${GRAW_SHARED_SRC}/ui_style.cpp
     ${GRAW_SHARED_SRC}/ui_pad.cpp
     ${GRAW_SHARED_SRC}/frame_timing.cpp
-    ${GRAW_SHARED_SRC}/cpu_check.cpp
     ${GRAW_SHARED_SRC}/pgo.cpp
 )
 
-# The CPU check runs before any x86-64-v3 code (src/cpu_check.cpp), so it is built for v2 and
-# without the precompiled header.
-set_source_files_properties(${GRAW_SHARED_SRC}/cpu_check.cpp PROPERTIES COMPILE_OPTIONS "-march=x86-64-v2"
-                            SKIP_PRECOMPILE_HEADERS ON)
+# The x86-64-v3 startup check uses only x86-64-v2 instructions.
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^([Aa][Mm][Dd]64|x86_64)$"
+    AND NOT CMAKE_CXX_FLAGS MATCHES "-march=armv8")
+    list(APPEND GRAWMP_SOURCES ${GRAW_SHARED_SRC}/cpu_check.cpp)
+    set_source_files_properties(${GRAW_SHARED_SRC}/cpu_check.cpp PROPERTIES
+        COMPILE_OPTIONS "-march=x86-64-v2" SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 if(WIN32)
     add_executable(grawmp WIN32 ${GRAWMP_SOURCES})
@@ -45,7 +51,13 @@ else()
     add_executable(grawmp ${GRAWMP_SOURCES})
 endif()
 
-rexglue_setup_target(grawmp GPU_PLUGINS xenos)
+if(APPLE)
+    include(../cmake/GrawMetal.cmake)
+    rexglue_setup_target(grawmp)
+    graw_stage_metal(grawmp)
+else()
+    rexglue_setup_target(grawmp GPU_PLUGINS xenos)
+endif()
 target_include_directories(grawmp PRIVATE "${GRAW_SHARED_SRC}")
 if(WIN32)
     target_link_libraries(grawmp PRIVATE dbghelp shell32)

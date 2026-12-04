@@ -1,3 +1,5 @@
+#include <atomic>
+
 // GRAW 360 - a readable font and spacing for the runtime's dialogs. See ui_style.h.
 
 #include "ui_style.h"
@@ -35,8 +37,13 @@ void AddFonts(ImFontAtlas* atlas) {
   static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0};  // Latin, Latin Extended-A
   ImFontConfig config;
   config.OversampleH = config.OversampleV = 2;
-  for (const char* path : {"C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\bahnschrift.ttf",
-                           "C:\\Windows\\Fonts\\arial.ttf"}) {
+#if defined(__APPLE__)
+  const char* fonts[] = {"/System/Library/Fonts/Supplemental/Arial.ttf"};
+#else
+  const char* fonts[] = {"C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\bahnschrift.ttf",
+                           "C:\\Windows\\Fonts\\arial.ttf"};
+#endif
+  for (const char* path : fonts) {
     std::error_code error;
     if (!std::filesystem::exists(path, error)) continue;
     if (ImFont* font = atlas->AddFontFromFileTTF(path, kRasterSize, &config, ranges)) {
@@ -73,3 +80,20 @@ void ApplyWindowScale(ImGuiIO& io) {
 }
 
 }  // namespace graw::ui
+
+#if defined(__APPLE__)
+namespace graw::ui {
+std::atomic<bool> press_start_visible{false};
+}
+
+void GrawPressStartShown() {
+  graw::ui::press_start_visible.store(true, std::memory_order_relaxed);
+}
+
+void GrawPressStartHidden() {
+  graw::ui::press_start_visible.store(false, std::memory_order_relaxed);
+}
+#else
+void GrawPressStartShown() {}
+void GrawPressStartHidden() {}
+#endif
